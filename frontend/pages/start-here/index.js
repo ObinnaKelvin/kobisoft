@@ -137,6 +137,8 @@ function StartHere() {
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const handleChange = (e) => {
     const { name, type, checked, value } = e.target;
@@ -144,6 +146,7 @@ function StartHere() {
 
     setFormData((prev) => ({ ...prev, [name]: fieldValue }));
     if (submitted) setSubmitted(false);
+    if (submitError) setSubmitError("");
 
     if (touched[name] || errors[name]) {
       const fieldError = validateField(name, fieldValue);
@@ -160,7 +163,7 @@ function StartHere() {
     setErrors((prev) => ({ ...prev, [name]: fieldError }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validateForm(formData);
     setErrors(validationErrors);
@@ -173,13 +176,47 @@ function StartHere() {
 
     if (Object.keys(validationErrors).length > 0) {
       setSubmitted(false);
+      setSubmitError("");
       return;
     }
 
-    setSubmitted(true);
-    setFormData(initialFormState);
-    setTouched({});
-    setErrors({});
+    const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+    const endpoint = apiBaseUrl ? `${apiBaseUrl}/api/start-here` : "/api/start-here";
+
+    setIsSubmitting(true);
+    setSubmitError("");
+    setSubmitted(false);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(formData),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        if (result.errors && typeof result.errors === "object") {
+          setErrors(result.errors);
+        }
+        setSubmitError(
+          result.error || "Something went wrong while sending your project brief. Please try again."
+        );
+        return;
+      }
+
+      setSubmitted(true);
+      setFormData(initialFormState);
+      setTouched({});
+      setErrors({});
+    } catch {
+      setSubmitError("Unable to connect to the server. Please try again shortly.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const inputClassName = (field) =>
@@ -246,7 +283,16 @@ function StartHere() {
                       role="status"
                       className="rounded-[12px] border border-emerald-500/40 bg-emerald-500/10 px-[20px] py-[14px] text-emerald-300 text-sm"
                     >
-                      Thank you! Your project brief has been validated and submitted successfully.
+                      Thank you! Your project brief has been sent successfully.
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="rounded-[12px] border border-[#F13024]/40 bg-[#F13024]/10 px-[20px] py-[14px] text-[#F13024] text-sm"
+                    >
+                      {submitError}
                     </div>
                   )}
 
@@ -533,7 +579,13 @@ function StartHere() {
                     )}
                   </div>
 
-                  <button type="submit" className='bg-[#B11A3D] text-white font-semibold rounded-[3em] px-[20px] py-[10px] hover:bg-[#9e1530] transition-colors duration-300 cursor-pointer'>Send Message</button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className='bg-[#B11A3D] text-white font-semibold rounded-[3em] px-[20px] py-[10px] hover:bg-[#9e1530] transition-colors duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                  >
+                    {isSubmitting ? "Sending..." : "Send Message"}
+                  </button>
 
                 </form>
             </div>
