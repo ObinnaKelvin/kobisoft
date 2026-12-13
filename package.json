@@ -2,34 +2,18 @@
   "name": "kobisoftdigitals",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "engines": {
     "node": ">=18.17.0"
   },
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
-    "start": "NODE_ENV=production node server.js",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "@tsparticles/react": "^3.0.0",
-    "framer-motion": "^12.23.12",
-    "init": "^0.1.2",
-    "next": "15.5.2",
-    "react": "19.1.0",
-    "react-countup": "^6.5.3",
-    "react-dom": "19.1.0",
-    "react-fast-marquee": "^1.6.5",
-    "react-icons": "^5.5.0",
-    "swiper": "^11.2.10",
-    "tailwind-scrollbar": "^4.0.2"
-  },
-  "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
-    "eslint": "^9",
-    "eslint-config-next": "15.5.2",
-    "tailwindcss": "^4.1.12"
-  },
-  "packageManager": "npm@11.4.1"
+    "dev": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix frontend run start",
+    "lint": "npm --prefix frontend run lint"
+  }
 }
