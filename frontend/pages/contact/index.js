@@ -1,5 +1,7 @@
 
 
+import { useState } from "react";
+
 //framer motion
 import { motion } from "framer-motion";
 
@@ -10,9 +12,143 @@ import Faq from "@/components/Faq";
 import Link from "next/link";
 import Head from "next/head";
 
+const initialFormState = {
+  fullName: "",
+  brandName: "",
+  email: "",
+  phone: "",
+  location: "",
+  message: "",
+  agreeToPrivacy: false,
+};
 
+const validateField = (name, value) => {
+  switch (name) {
+    case "fullName": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Full Name is required.";
+      if (trimmed.length < 2) return "Full Name must be at least 2 characters.";
+      if (!/^[a-zA-Z\s'.-]+$/.test(trimmed)) return "Please enter a valid Full Name.";
+      return "";
+    }
+    case "brandName": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Brand Name is required.";
+      if (trimmed.length < 2) return "Brand Name must be at least 2 characters.";
+      return "";
+    }
+    case "email": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Email is required.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+        return "Please enter a valid email address.";
+      }
+      return "";
+    }
+    case "phone": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Phone Number is required.";
+      if (!/^[+\d\s().-]+$/.test(trimmed)) {
+        return "Phone Number can only contain digits, spaces, +, -, and parentheses.";
+      }
+      const digitsOnly = trimmed.replace(/\D/g, "");
+      if (digitsOnly.length < 7 || digitsOnly.length > 15) {
+        return "Please enter a valid Phone Number (7 to 15 digits).";
+      }
+      return "";
+    }
+    case "location": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Location is required.";
+      if (trimmed.length < 3) return "Location must be at least 3 characters.";
+      return "";
+    }
+    case "message": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Message is required.";
+      if (trimmed.length < 10) return "Message must be at least 10 characters.";
+      return "";
+    }
+    case "agreeToPrivacy": {
+      if (!value) return "You must agree to the Privacy Policy to continue.";
+      return "";
+    }
+    default:
+      return "";
+  }
+};
+
+const validateForm = (values) => {
+  const newErrors = {};
+  Object.keys(initialFormState).forEach((field) => {
+    const error = validateField(field, values[field]);
+    if (error) {
+      newErrors[field] = error;
+    }
+  });
+  return newErrors;
+};
 
 const Contact = () => {
+  const [formData, setFormData] = useState(initialFormState);
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, type, checked, value } = e.target;
+    const fieldValue = type === "checkbox" ? checked : value;
+
+    setFormData((prev) => ({ ...prev, [name]: fieldValue }));
+    if (submitted) setSubmitted(false);
+
+    if (touched[name] || errors[name]) {
+      const fieldError = validateField(name, fieldValue);
+      setErrors((prev) => ({ ...prev, [name]: fieldError }));
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, type, checked, value } = e.target;
+    const fieldValue = type === "checkbox" ? checked : value;
+
+    setTouched((prev) => ({ ...prev, [name]: true }));
+    const fieldError = validateField(name, fieldValue);
+    setErrors((prev) => ({ ...prev, [name]: fieldError }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const validationErrors = validateForm(formData);
+    setErrors(validationErrors);
+    setTouched({
+      fullName: true,
+      brandName: true,
+      email: true,
+      phone: true,
+      location: true,
+      message: true,
+      agreeToPrivacy: true,
+    });
+
+    if (Object.keys(validationErrors).length > 0) {
+      setSubmitted(false);
+      return;
+    }
+
+    setSubmitted(true);
+    setFormData(initialFormState);
+    setTouched({});
+    setErrors({});
+  };
+
+  const inputClassName = (field) =>
+    `bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white border transition-colors duration-200 focus:outline-none ${
+      errors[field]
+        ? "border-[#F13024] focus:border-[#F13024]"
+        : "border-transparent focus:border-[#ffffff50]"
+    }`;
+
   return (
     <>
       <Head>
@@ -65,36 +201,149 @@ const Contact = () => {
                 animate="show"
                 exit="hidden"
                 className='w-full z-3 h-max gap-[20px] mt-[-40px] mb-[50px]'>
-                <form className='flex flex-col gap-5 border-2 border-[#2D2D30] bg-[#1E1E1E] rounded-[2em] px-[50px] py-[50px] w-[80%] mx-auto'>
+                <form
+                  onSubmit={handleSubmit}
+                  noValidate
+                  className='flex flex-col gap-5 border-2 border-[#2D2D30] bg-[#1E1E1E] rounded-[2em] px-[25px] md:px-[50px] py-[40px] md:py-[50px] w-[80%] mx-auto'
+                >
+                  {submitted && (
+                    <div
+                      role="status"
+                      className="rounded-[12px] border border-emerald-500/40 bg-emerald-500/10 px-[20px] py-[14px] text-emerald-300 text-sm"
+                    >
+                      Thank you for reaching out! Your message has been validated and submitted successfully.
+                    </div>
+                  )}
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Full Name *</span>
-                    <input type="text" placeholder="John Doe" className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline outline-[#ffffff50]' />
+                    <label htmlFor="fullName" className='text-white mb-2'>Full Name *</label>
+                    <input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      value={formData.fullName}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="John Doe"
+                      aria-invalid={Boolean(errors.fullName)}
+                      className={inputClassName("fullName")}
+                    />
+                    {errors.fullName && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.fullName}</span>
+                    )}
                   </div>
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Brand Name *</span>
-                    <input type="text" placeholder="Kobisoft Digitals" className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline outline-[#ffffff50]' />
+                    <label htmlFor="brandName" className='text-white mb-2'>Brand Name *</label>
+                    <input
+                      id="brandName"
+                      name="brandName"
+                      type="text"
+                      value={formData.brandName}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="Kobisoft Digitals"
+                      aria-invalid={Boolean(errors.brandName)}
+                      className={inputClassName("brandName")}
+                    />
+                    {errors.brandName && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.brandName}</span>
+                    )}
                   </div>
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Email *</span>
-                    <input type="email" placeholder="ayochuks@kobisoftdigitals.com" className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline outline-[#ffffff50]' />
+                    <label htmlFor="email" className='text-white mb-2'>Email *</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="ayochuks@kobisoftdigitals.com"
+                      aria-invalid={Boolean(errors.email)}
+                      className={inputClassName("email")}
+                    />
+                    {errors.email && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.email}</span>
+                    )}
                   </div>
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Phone Number *</span>
-                    <input type="tel" placeholder="+234 xxx xxx xxx" className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline outline-[#ffffff50]' />
+                    <label htmlFor="phone" className='text-white mb-2'>Phone Number *</label>
+                    <input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      value={formData.phone}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="+234 xxx xxx xxx"
+                      aria-invalid={Boolean(errors.phone)}
+                      className={inputClassName("phone")}
+                    />
+                    {errors.phone && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.phone}</span>
+                    )}
                   </div>
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Location *</span>
-                    <input type="text" placeholder="Country & Your business address" className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline outline-[#ffffff50]' />
+                    <label htmlFor="location" className='text-white mb-2'>Location *</label>
+                    <input
+                      id="location"
+                      name="location"
+                      type="text"
+                      value={formData.location}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="Country & Your business address"
+                      aria-invalid={Boolean(errors.location)}
+                      className={inputClassName("location")}
+                    />
+                    {errors.location && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.location}</span>
+                    )}
                   </div>
+
                   <div className="flex flex-col">
-                    <span className='text-white mb-2'>Message *</span>
-                    <textarea placeholder="Type your message..." className='bg-[#2D2D30] rounded-[12px] px-[20px] py-[10px] text-white focus:outline-none h-[150px] resize-none focus:outline outline-[#ffffff50]'></textarea>
+                    <label htmlFor="message" className='text-white mb-2'>Message *</label>
+                    <textarea
+                      id="message"
+                      name="message"
+                      value={formData.message}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="Type your message..."
+                      aria-invalid={Boolean(errors.message)}
+                      className={`${inputClassName("message")} h-[150px] resize-none`}
+                    ></textarea>
+                    {errors.message && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.message}</span>
+                    )}
                   </div>
-                  <div className="flex flex-row gap-2">
-                    <input type="checkbox" className='w-[20px] h-[20px] accent-[#B11A3D]' />
-                    <div>I agree to the <Link href={'/privacy'} className='cursor-pointer text-[#B11A3D] hover:underline hover:text-[#B11A3D]'>Privacy Policy.</Link></div>
+
+                  <div className="flex flex-col">
+                    <div className="flex flex-row items-center gap-2">
+                      <input
+                        id="agreeToPrivacy"
+                        name="agreeToPrivacy"
+                        type="checkbox"
+                        checked={formData.agreeToPrivacy}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        aria-invalid={Boolean(errors.agreeToPrivacy)}
+                        className='w-[20px] h-[20px] accent-[#B11A3D] cursor-pointer'
+                      />
+                      <label htmlFor="agreeToPrivacy" className="cursor-pointer">
+                        I agree to the <Link href={'/privacy'} className='cursor-pointer text-[#B11A3D] hover:underline hover:text-[#B11A3D]'>Privacy Policy.</Link>
+                      </label>
+                    </div>
+                    {errors.agreeToPrivacy && (
+                      <span role="alert" className="text-[#F13024] text-sm mt-1.5">{errors.agreeToPrivacy}</span>
+                    )}
                   </div>
-                  <button type="submit" className='bg-[#B11A3D] text-white font-semibold rounded-[3em] px-[20px] py-[10px] hover:bg-[#9e1530] transition-colors duration-300'>Send Message</button>
+
+                  <button type="submit" className='bg-[#B11A3D] text-white font-semibold rounded-[3em] px-[20px] py-[10px] hover:bg-[#9e1530] transition-colors duration-300 cursor-pointer'>Send Message</button>
 
                 </form>
             </motion.div>
