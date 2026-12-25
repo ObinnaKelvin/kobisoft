@@ -10,7 +10,7 @@
     "node": ">=18.17.0"
   },
   "scripts": {
-    "dev": "npm --prefix frontend run dev",
+    "dev": "export NEXT_TELEMETRY_DISABLED=1 && cd frontend && PATH=\"./node_modules/.bin:../node_modules/.bin:$PATH\" && (i=0; while [ $i -lt 20 ]; do curl -sf -o /dev/null http://127.0.0.1:3000/ && break; i=$((i+1)); sleep 0.3; done >/dev/null 2>&1 &) && exec next dev --turbopack -p 3000 -H 0.0.0.0",
     "dev:backend": "npm --prefix backend run dev",
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix frontend run start",

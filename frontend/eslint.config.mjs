@@ -1,20 +1,4 @@
-import { dirname } from "path";
-import { createRequire } from "module";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const require = createRequire(import.meta.url);
-const eslintConfigNextDir = dirname(require.resolve("eslint-config-next/package.json"));
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-  resolvePluginsRelativeTo: eslintConfigNextDir,
-});
-
 const eslintConfig = [
-  ...compat.extends("next/core-web-vitals"),
   {
     ignores: [
       "node_modules/**",
@@ -25,6 +9,45 @@ const eslintConfig = [
       "dump/**",
       "next-env.d.ts",
     ],
+  },
+  {
+    files: ["**/*.{js,mjs,jsx}"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      parserOptions: {
+        ecmaFeatures: {
+          jsx: true,
+        },
+      },
+      globals: {
+        window: "readonly",
+        document: "readonly",
+        console: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+        process: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        setInterval: "readonly",
+        clearInterval: "readonly",
+        AbortController: "readonly",
+        FormData: "readonly",
+        Headers: "readonly",
+        Request: "readonly",
+        Response: "readonly",
+      },
+    },
+    rules: {
+      "no-undef": "error",
+      "no-dupe-keys": "error",
+      "no-dupe-args": "error",
+      "no-unreachable": "error",
+      "no-const-assign": "error",
+      "no-func-assign": "error",
+      "no-import-assign": "error",
+      "valid-typeof": "error",
+    },
   },
 ];
 

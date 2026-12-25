@@ -1,5 +1,4 @@
 import "@/styles/globals.css";
-import layoutStyle from "@/styles/layout.module.css";
 
 //Layout Added
 import Layout from "@/components/Layout";

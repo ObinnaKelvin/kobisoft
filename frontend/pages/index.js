@@ -10,16 +10,18 @@ import ServicesAccordion from "@/components/ServicesAccordion";
 import { motion } from "framer-motion";
 
 //variants
+import dynamic from "next/dynamic";
 import { fadeIn } from "@/variants";
-import TrustedBy from "@/components/TrustedBy";
 import Skills from "@/components/Skills";
-import WhyYouNeedUs from "@/components/WhyYouNeedUs";
 import HowWeWork from "@/components/HowWeWork";
 import Faq from "@/components/Faq";
 import LaunchBanner from "@/components/LaunchBanner";
 import Footer from "@/components/Footer";
 import Head from "next/head";
 import Link from "next/link";
+
+const TrustedBy = dynamic(() => import("@/components/TrustedBy"), { ssr: false });
+const WhyYouNeedUs = dynamic(() => import("@/components/WhyYouNeedUs"), { ssr: false });
 
 //css const
 // const glowcss = `${style.glowUpButton} flex items-center justify-center bg-[#2D2D30] 

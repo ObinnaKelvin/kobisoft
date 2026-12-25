@@ -584,11 +584,104 @@ app.use((err, _req, res, _next) => {
   });
 });
 
+// Keep-awake scheduler for continuously running Node.js hosts (Render, Railway, VPS, etc.)
+const DEFAULT_KEEP_AWAKE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const MIN_KEEP_AWAKE_INTERVAL_MS = 60 * 1000; // 1 minute safety floor
+const KEEP_AWAKE_TIMEOUT_MS = 10 * 1000;
+
+function resolveKeepAwakeUrl(customUrl) {
+  const configured = (customUrl || process.env.KEEP_AWAKE_URL || "").trim();
+  const rawUrl = configured || `http://127.0.0.1:${PORT}/api/health`;
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      console.warn("KEEP_AWAKE_URL must use http:// or https://; keep-awake disabled.");
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    console.warn("Invalid KEEP_AWAKE_URL configuration; keep-awake disabled.");
+    return null;
+  }
+}
+
+function keepServerAwake(options = {}) {
+  const targetUrl = resolveKeepAwakeUrl(options.url);
+  if (!targetUrl) {
+    return { stop: () => {} };
+  }
+
+  const parsedInterval = parseInt(
+    String(options.intervalMs ?? process.env.KEEP_AWAKE_INTERVAL_MS ?? DEFAULT_KEEP_AWAKE_INTERVAL_MS),
+    10
+  );
+  const intervalMs =
+    Number.isFinite(parsedInterval) && parsedInterval >= MIN_KEEP_AWAKE_INTERVAL_MS
+      ? parsedInterval
+      : DEFAULT_KEEP_AWAKE_INTERVAL_MS;
+
+  let isPinging = false;
+
+  const ping = async () => {
+    if (isPinging) return;
+    isPinging = true;
+    try {
+      const response = await fetch(targetUrl, {
+        method: "GET",
+        signal: AbortSignal.timeout(KEEP_AWAKE_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        console.warn(`Keep-awake ping returned status ${response.status} from ${targetUrl}`);
+      }
+    } catch (err) {
+      console.warn(`Keep-awake ping failed for ${targetUrl}:`, err.message);
+    } finally {
+      isPinging = false;
+    }
+  };
+
+  const timer = setInterval(ping, intervalMs);
+  if (typeof timer.unref === "function") {
+    timer.unref();
+  }
+
+  console.log(`Keep-awake active: pinging ${targetUrl} every ${Math.round(intervalMs / 1000)}s`);
+
+  return {
+    targetUrl,
+    intervalMs,
+    ping,
+    stop: () => clearInterval(timer),
+  };
+}
+
 // Start local server only when executed directly; Vercel imports the exported app
 if (require.main === module) {
-  app.listen(PORT, "0.0.0.0", () => {
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+  });
+
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception:", err);
+  });
+
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Backend server listening on http://0.0.0.0:${PORT}`);
   });
+
+  const keepAwakeController = keepServerAwake();
+
+  const shutdown = (signal) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    keepAwakeController.stop();
+    server.close(() => process.exit(0));
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
+
+app.keepServerAwake = keepServerAwake;
 
 module.exports = app;
