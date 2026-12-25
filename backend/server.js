@@ -585,13 +585,14 @@ app.use((err, _req, res, _next) => {
 });
 
 // Keep-awake scheduler for continuously running Node.js hosts (Render, Railway, VPS, etc.)
+const DEFAULT_KEEP_AWAKE_URL = "https://kobisoft-backend.onrender.com";
 const DEFAULT_KEEP_AWAKE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const MIN_KEEP_AWAKE_INTERVAL_MS = 60 * 1000; // 1 minute safety floor
 const KEEP_AWAKE_TIMEOUT_MS = 10 * 1000;
 
 function resolveKeepAwakeUrl(customUrl) {
   const configured = (customUrl || process.env.KEEP_AWAKE_URL || "").trim();
-  const rawUrl = configured || `http://127.0.0.1:${PORT}/api/health`;
+  const rawUrl = configured || DEFAULT_KEEP_AWAKE_URL;
 
   try {
     const parsed = new URL(rawUrl);
