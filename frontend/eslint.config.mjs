@@ -32,6 +32,7 @@ const eslintConfig = [
         setInterval: "readonly",
         clearInterval: "readonly",
         AbortController: "readonly",
+        AbortSignal: "readonly",
         FormData: "readonly",
         Headers: "readonly",
         Request: "readonly",

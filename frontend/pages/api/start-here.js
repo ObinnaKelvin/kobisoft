@@ -1,11 +1,17 @@
-// Proxy fallback for /api/start-here when NEXT_PUBLIC_API_URL is not configured in the browser.
+const DEFAULT_BACKEND_URL = "https://kobisoft-backend.onrender.com";
+
+// Proxy route for Get Started (/start-here) submissions to backend/server.js.
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const rawBackendUrl = (process.env.BACKEND_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+  const rawBackendUrl = (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    DEFAULT_BACKEND_URL
+  ).replace(/\/+$/, "");
 
   let targetUrl;
   try {
@@ -25,13 +31,14 @@ export default async function handler(req, res) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(req.body),
+      signal: AbortSignal.timeout(30000),
     });
 
     const data = await response.json().catch(() => ({}));
     return res.status(response.status).json(data);
   } catch {
     return res.status(503).json({
-      error: "Unable to reach the backend email server. Please verify it is running and configured.",
+      error: "Unable to reach the backend email server. Please try again in a moment.",
     });
   }
 }
