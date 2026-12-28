@@ -1,11 +1,17 @@
-// Proxy fallback for /api/contact when NEXT_PUBLIC_API_URL is not configured in the browser.
+const DEFAULT_BACKEND_URL = "https://kobisoft-backend.onrender.com";
+
+// Proxy route for Contact Us (/contact) submissions to backend/server.js.
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const rawBackendUrl = (process.env.BACKEND_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+  const rawBackendUrl = (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    DEFAULT_BACKEND_URL
+  ).replace(/\/+$/, "");
 
   let targetUrl;
   try {
@@ -25,13 +31,20 @@ export default async function handler(req, res) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(req.body),
+      signal: AbortSignal.timeout(35000),
     });
 
     const data = await response.json().catch(() => ({}));
     return res.status(response.status).json(data);
-  } catch {
+  } catch (err) {
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      return res.status(504).json({
+        error:
+          "The backend server timed out while sending the email. If your backend is on Render's free plan, outbound SMTP ports (465/587) are blocked—use RESEND_API_KEY (HTTPS) or a paid Render plan.",
+      });
+    }
     return res.status(503).json({
-      error: "Unable to reach the backend email server. Please verify it is running and configured.",
+      error: "Unable to reach the backend email server. Please try again in a moment.",
     });
   }
 }

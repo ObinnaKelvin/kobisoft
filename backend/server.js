@@ -153,6 +153,10 @@ function validateContactPayload(body) {
   };
 }
 
+const SMTP_CONNECTION_TIMEOUT_MS = 10000;
+const SMTP_GREETING_TIMEOUT_MS = 10000;
+const SMTP_SOCKET_TIMEOUT_MS = 15000;
+
 function createMailTransporter() {
   const host = process.env.SMTP_HOST;
   const parsedPort = parseInt(process.env.SMTP_PORT || "587", 10);
@@ -169,11 +173,82 @@ function createMailTransporter() {
     host,
     port,
     secure,
+    connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+    socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
     auth: {
       user,
       pass,
     },
   });
+}
+
+function isEmailServiceConfigured() {
+  if (process.env.RESEND_API_KEY && (process.env.CONTACT_TO_EMAIL || process.env.SMTP_USER)) {
+    return true;
+  }
+  return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+async function sendEmail({ fromEmail, toEmail, ccEmails, replyTo, subject, text, html }) {
+  const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
+
+  if (resendApiKey) {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: `Kobisoft Digitals Website <${fromEmail}>`,
+        to: [toEmail],
+        ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
+        reply_to: replyTo,
+        subject,
+        text,
+        html,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const err = new Error(errorData.message || `Resend API error (${response.status})`);
+      err.code = "RESEND_API_ERROR";
+      throw err;
+    }
+    return;
+  }
+
+  const transporter = createMailTransporter();
+  if (!transporter) {
+    const err = new Error("Email transport not configured");
+    err.code = "EMAIL_NOT_CONFIGURED";
+    throw err;
+  }
+
+  await transporter.sendMail({
+    from: `"Kobisoft Digitals Website" <${fromEmail}>`,
+    to: toEmail,
+    ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
+    replyTo,
+    subject,
+    text,
+    html,
+  });
+}
+
+function formatMailErrorMessage(err, fallbackMessage) {
+  const code = err?.code || "";
+  const msg = String(err?.message || "");
+  if (code === "ETIMEDOUT" || code === "ECONNECTION" || /timeout/i.test(msg)) {
+    return "SMTP connection timed out. Note: Render Free tier blocks outbound SMTP ports (465/587)—set RESEND_API_KEY (HTTPS) or upgrade your Render instance to send via SMTP.";
+  }
+  if (code === "EAUTH") {
+    return "SMTP authentication failed. Please verify SMTP_USER and SMTP_PASS in your backend environment variables.";
+  }
+  return fallbackMessage;
 }
 
 app.get("/", (_req, res) => {
@@ -201,14 +276,15 @@ app.post("/api/contact", checkRateLimit, async (req, res) => {
     });
   }
 
-  const transporter = createMailTransporter();
-  if (!transporter) {
+  if (!isEmailServiceConfigured()) {
     return res.status(503).json({
-      error: "Email service is not configured yet. Please set SMTP credentials in your backend environment variables.",
+      error: "Email service is not configured yet. Please set SMTP credentials or RESEND_API_KEY in your backend environment variables.",
     });
   }
 
-  const fromEmail = sanitizeHeaderValue(process.env.CONTACT_FROM_EMAIL || process.env.SMTP_USER);
+  const fromEmail = sanitizeHeaderValue(
+    process.env.CONTACT_FROM_EMAIL || process.env.SMTP_USER || "onboarding@resend.dev"
+  );
   const toEmail = sanitizeHeaderValue(process.env.CONTACT_TO_EMAIL || process.env.SMTP_USER);
   const ccEmails = parseCopyRecipients(process.env.CONTACT_CC_EMAIL);
   const safeSubjectName = sanitizeHeaderValue(data.fullName);
@@ -260,10 +336,10 @@ app.post("/api/contact", checkRateLimit, async (req, res) => {
   `;
 
   try {
-    await transporter.sendMail({
-      from: `"Kobisoft Digitals Website" <${fromEmail}>`,
-      to: toEmail,
-      ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
+    await sendEmail({
+      fromEmail,
+      toEmail,
+      ccEmails,
       replyTo: safeReplyTo,
       subject: `New Contact Inquiry from ${safeSubjectName} (${safeSubjectBrand})`,
       text: plainTextBody,
@@ -275,9 +351,12 @@ app.post("/api/contact", checkRateLimit, async (req, res) => {
       message: "Thank you for reaching out! Your message has been sent successfully.",
     });
   } catch (err) {
-    console.error("Failed to send contact email:", err.message);
+    console.error("Failed to send contact email:", err.code || "", err.message);
     return res.status(502).json({
-      error: "We could not send your message right now. Please try again later.",
+      error: formatMailErrorMessage(
+        err,
+        "We could not send your message right now. Please try again later."
+      ),
     });
   }
 });
@@ -473,14 +552,15 @@ app.post("/api/start-here", checkRateLimit, async (req, res) => {
     });
   }
 
-  const transporter = createMailTransporter();
-  if (!transporter) {
+  if (!isEmailServiceConfigured()) {
     return res.status(503).json({
-      error: "Email service is not configured yet. Please set SMTP credentials in your backend environment variables.",
+      error: "Email service is not configured yet. Please set SMTP credentials or RESEND_API_KEY in your backend environment variables.",
     });
   }
 
-  const fromEmail = sanitizeHeaderValue(process.env.CONTACT_FROM_EMAIL || process.env.SMTP_USER);
+  const fromEmail = sanitizeHeaderValue(
+    process.env.CONTACT_FROM_EMAIL || process.env.SMTP_USER || "onboarding@resend.dev"
+  );
   const toEmail = sanitizeHeaderValue(process.env.CONTACT_TO_EMAIL || process.env.SMTP_USER);
   const ccEmails = parseCopyRecipients(process.env.CONTACT_CC_EMAIL);
   const safeSubjectName = sanitizeHeaderValue(data.fullName);
@@ -549,10 +629,10 @@ app.post("/api/start-here", checkRateLimit, async (req, res) => {
   `;
 
   try {
-    await transporter.sendMail({
-      from: `"Kobisoft Digitals Website" <${fromEmail}>`,
-      to: toEmail,
-      ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
+    await sendEmail({
+      fromEmail,
+      toEmail,
+      ccEmails,
       replyTo: safeReplyTo,
       subject: `New Project Brief from ${safeSubjectName} (${safeSubjectBrand}) - ${safeSubjectService}`,
       text: plainTextBody,
@@ -564,9 +644,12 @@ app.post("/api/start-here", checkRateLimit, async (req, res) => {
       message: "Thank you! Your project brief has been sent successfully.",
     });
   } catch (err) {
-    console.error("Failed to send start-here email:", err.message);
+    console.error("Failed to send start-here email:", err.code || "", err.message);
     return res.status(502).json({
-      error: "We could not send your project brief right now. Please try again later.",
+      error: formatMailErrorMessage(
+        err,
+        "We could not send your project brief right now. Please try again later."
+      ),
     });
   }
 });
